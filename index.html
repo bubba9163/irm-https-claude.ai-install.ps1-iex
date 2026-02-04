@@ -1,0 +1,318 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="theme-color" content="#1a5f2a">
+  <title>Mini Golf Clash</title>
+  <link rel="stylesheet" href="/src/styles/main.css">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Fredoka+One&family=Nunito:wght@400;600;700;800&display=swap" rel="stylesheet">
+</head>
+<body>
+  <div id="app">
+    <!-- Loading Screen -->
+    <div id="loading-screen" class="screen active">
+      <div class="loading-content">
+        <h1 class="game-title">Mini Golf Clash</h1>
+        <div class="loading-bar-container">
+          <div class="loading-bar"></div>
+        </div>
+        <p class="loading-text">Loading...</p>
+      </div>
+    </div>
+
+    <!-- Main Menu Screen -->
+    <div id="main-menu" class="screen">
+      <div class="menu-header">
+        <div class="player-info">
+          <div class="avatar-container">
+            <div class="avatar"></div>
+            <div class="level-badge">1</div>
+          </div>
+          <div class="player-details">
+            <span class="player-name">Player</span>
+            <div class="xp-bar">
+              <div class="xp-fill"></div>
+            </div>
+          </div>
+        </div>
+        <div class="currency-display">
+          <div class="currency coins">
+            <span class="currency-icon">🪙</span>
+            <span class="currency-amount" id="coins-display">0</span>
+          </div>
+          <div class="currency gems">
+            <span class="currency-icon">💎</span>
+            <span class="currency-amount" id="gems-display">0</span>
+          </div>
+        </div>
+      </div>
+
+      <div class="menu-content">
+        <div class="play-button-container">
+          <button class="btn btn-play" id="btn-play">
+            <span class="btn-text">PLAY</span>
+            <span class="btn-subtext">Find Match</span>
+          </button>
+        </div>
+
+        <div class="menu-buttons">
+          <button class="btn btn-menu" id="btn-courses">
+            <span class="btn-icon">⛳</span>
+            <span>Courses</span>
+          </button>
+          <button class="btn btn-menu" id="btn-clubs">
+            <span class="btn-icon">🏌️</span>
+            <span>Clubs</span>
+          </button>
+          <button class="btn btn-menu" id="btn-store">
+            <span class="btn-icon">🛒</span>
+            <span>Store</span>
+          </button>
+          <button class="btn btn-menu" id="btn-rewards">
+            <span class="btn-icon">🎁</span>
+            <span>Rewards</span>
+          </button>
+        </div>
+      </div>
+
+      <div class="menu-footer">
+        <button class="btn btn-icon" id="btn-settings">⚙️</button>
+        <button class="btn btn-icon" id="btn-leaderboard">🏆</button>
+        <button class="btn btn-icon" id="btn-friends">👥</button>
+      </div>
+    </div>
+
+    <!-- Course Selection Screen -->
+    <div id="course-select" class="screen">
+      <div class="screen-header">
+        <button class="btn btn-back" id="btn-back-courses">←</button>
+        <h2>Select Course</h2>
+        <div class="spacer"></div>
+      </div>
+      <div class="courses-container" id="courses-container">
+        <!-- Courses populated by JS -->
+      </div>
+    </div>
+
+    <!-- Club Selection Screen -->
+    <div id="club-select" class="screen">
+      <div class="screen-header">
+        <button class="btn btn-back" id="btn-back-clubs">←</button>
+        <h2>Your Clubs</h2>
+        <div class="spacer"></div>
+      </div>
+      <div class="clubs-container" id="clubs-container">
+        <!-- Clubs populated by JS -->
+      </div>
+      <div class="equipped-club" id="equipped-club">
+        <!-- Equipped club info -->
+      </div>
+    </div>
+
+    <!-- Store Screen -->
+    <div id="store-screen" class="screen">
+      <div class="screen-header">
+        <button class="btn btn-back" id="btn-back-store">←</button>
+        <h2>Store</h2>
+        <div class="currency-display small">
+          <div class="currency coins">
+            <span class="currency-icon">🪙</span>
+            <span class="currency-amount" id="store-coins">0</span>
+          </div>
+          <div class="currency gems">
+            <span class="currency-icon">💎</span>
+            <span class="currency-amount" id="store-gems">0</span>
+          </div>
+        </div>
+      </div>
+      <div class="store-tabs">
+        <button class="tab active" data-tab="clubs">Clubs</button>
+        <button class="tab" data-tab="powerups">Power-Ups</button>
+        <button class="tab" data-tab="currency">Currency</button>
+      </div>
+      <div class="store-content" id="store-content">
+        <!-- Store items populated by JS -->
+      </div>
+    </div>
+
+    <!-- Rewards Screen -->
+    <div id="rewards-screen" class="screen">
+      <div class="screen-header">
+        <button class="btn btn-back" id="btn-back-rewards">←</button>
+        <h2>Rewards</h2>
+        <div class="spacer"></div>
+      </div>
+      <div class="gift-boxes-container" id="gift-boxes-container">
+        <!-- Gift boxes populated by JS -->
+      </div>
+      <div class="daily-rewards" id="daily-rewards">
+        <h3>Daily Bonus</h3>
+        <div class="daily-reward-grid">
+          <!-- Daily rewards populated by JS -->
+        </div>
+      </div>
+    </div>
+
+    <!-- Matchmaking Screen -->
+    <div id="matchmaking" class="screen">
+      <div class="matchmaking-content">
+        <h2>Finding Opponents...</h2>
+        <div class="players-joining">
+          <div class="player-slot" id="slot-1">
+            <div class="player-avatar you"></div>
+            <span class="player-name">You</span>
+          </div>
+          <div class="player-slot waiting" id="slot-2">
+            <div class="player-avatar"></div>
+            <span class="player-name">Waiting...</span>
+          </div>
+          <div class="player-slot waiting" id="slot-3">
+            <div class="player-avatar"></div>
+            <span class="player-name">Waiting...</span>
+          </div>
+          <div class="player-slot waiting" id="slot-4">
+            <div class="player-avatar"></div>
+            <span class="player-name">Waiting...</span>
+          </div>
+        </div>
+        <div class="matchmaking-spinner"></div>
+        <button class="btn btn-cancel" id="btn-cancel-match">Cancel</button>
+      </div>
+    </div>
+
+    <!-- Game Screen -->
+    <div id="game-screen" class="screen">
+      <canvas id="game-canvas"></canvas>
+
+      <!-- Game HUD -->
+      <div class="game-hud">
+        <div class="hud-top">
+          <div class="hole-info">
+            <span class="hole-number">Hole 1</span>
+            <span class="hole-par">Par 3</span>
+          </div>
+          <div class="stroke-counter">
+            <span class="strokes">Strokes: 0</span>
+          </div>
+          <button class="btn btn-icon btn-pause" id="btn-pause">⏸️</button>
+        </div>
+
+        <div class="player-scores" id="player-scores">
+          <!-- Player scores populated by JS -->
+        </div>
+
+        <div class="hud-bottom">
+          <div class="power-ups-bar" id="power-ups-bar">
+            <!-- Power-ups populated by JS -->
+          </div>
+
+          <div class="shot-controls">
+            <div class="power-meter">
+              <div class="power-fill" id="power-fill"></div>
+              <div class="power-marker" id="power-marker"></div>
+            </div>
+            <button class="btn btn-shot" id="btn-shoot">
+              <span>SHOOT</span>
+            </button>
+          </div>
+
+          <div class="camera-controls">
+            <button class="btn btn-cam" id="btn-rotate-left">↺</button>
+            <button class="btn btn-cam" id="btn-cam-top">⬆️</button>
+            <button class="btn btn-cam" id="btn-rotate-right">↻</button>
+          </div>
+        </div>
+      </div>
+
+      <!-- Aim indicator -->
+      <div class="aim-indicator" id="aim-indicator">
+        <div class="aim-line"></div>
+        <div class="aim-arrow"></div>
+      </div>
+    </div>
+
+    <!-- Results Screen -->
+    <div id="results-screen" class="screen">
+      <div class="results-content">
+        <h2 class="results-title">Match Complete!</h2>
+        <div class="results-placement" id="results-placement">
+          <!-- Placement info -->
+        </div>
+        <div class="results-scoreboard" id="results-scoreboard">
+          <!-- Scoreboard populated by JS -->
+        </div>
+        <div class="results-rewards" id="results-rewards">
+          <!-- Rewards info -->
+        </div>
+        <div class="results-buttons">
+          <button class="btn btn-play" id="btn-play-again">Play Again</button>
+          <button class="btn btn-menu" id="btn-to-menu">Main Menu</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- Pause Menu -->
+    <div id="pause-menu" class="overlay">
+      <div class="overlay-content">
+        <h2>Paused</h2>
+        <button class="btn btn-menu" id="btn-resume">Resume</button>
+        <button class="btn btn-menu" id="btn-settings-game">Settings</button>
+        <button class="btn btn-menu btn-danger" id="btn-quit">Quit Match</button>
+      </div>
+    </div>
+
+    <!-- Gift Box Opening -->
+    <div id="gift-box-overlay" class="overlay">
+      <div class="gift-box-content">
+        <div class="gift-box-animation" id="gift-box-animation">
+          <div class="gift-box"></div>
+        </div>
+        <div class="gift-rewards" id="gift-rewards">
+          <!-- Gift rewards populated by JS -->
+        </div>
+        <button class="btn btn-menu" id="btn-claim-gift">Claim</button>
+      </div>
+    </div>
+
+    <!-- Settings Overlay -->
+    <div id="settings-overlay" class="overlay">
+      <div class="overlay-content">
+        <h2>Settings</h2>
+        <div class="settings-options">
+          <div class="setting-row">
+            <span>Music</span>
+            <input type="range" id="music-volume" min="0" max="100" value="80">
+          </div>
+          <div class="setting-row">
+            <span>Sound Effects</span>
+            <input type="range" id="sfx-volume" min="0" max="100" value="100">
+          </div>
+          <div class="setting-row">
+            <span>Vibration</span>
+            <label class="toggle">
+              <input type="checkbox" id="vibration-toggle" checked>
+              <span class="toggle-slider"></span>
+            </label>
+          </div>
+          <div class="setting-row">
+            <span>Graphics Quality</span>
+            <select id="graphics-quality">
+              <option value="low">Low</option>
+              <option value="medium" selected>Medium</option>
+              <option value="high">High</option>
+            </select>
+          </div>
+        </div>
+        <button class="btn btn-menu" id="btn-close-settings">Close</button>
+      </div>
+    </div>
+  </div>
+
+  <script type="module" src="/src/main.js"></script>
+</body>
+</html>
