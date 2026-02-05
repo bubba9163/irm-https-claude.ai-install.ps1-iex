@@ -11,19 +11,24 @@ export class BallController {
     // Create ball mesh
     this.createBallMesh();
 
+    // Create putter
+    this.createPutter();
+
     // Shot state
     this.isAiming = false;
     this.isShooting = false;
     this.shotPower = 0;
-    this.maxPower = 15;
-    this.minPower = 1;
+    this.maxPower = 80;  // INCREASED significantly for better feel
+    this.minPower = 5;
 
-    // Aim direction
+    // Aim direction (where ball will GO, not where we're pulling)
     this.aimDirection = new THREE.Vector3(0, 0, 1);
+    this.aimAngle = 0;
 
     // Trail effect
     this.trail = [];
-    this.maxTrailLength = 20;
+    this.maxTrailLength = 30;
+    this.trailMeshes = [];
 
     // Callbacks
     this.onBallStopped = null;
@@ -31,16 +36,20 @@ export class BallController {
 
     // Power-up effects
     this.activePowerUps = [];
+
+    // Putter swing animation
+    this.putterSwingProgress = 0;
+    this.isSwinging = false;
   }
 
   createBallMesh() {
-    // Golf ball geometry
-    const geometry = new THREE.SphereGeometry(0.05, 32, 32);
+    // Larger golf ball for better visibility
+    const geometry = new THREE.SphereGeometry(0.04, 32, 32);
 
-    // Create dimpled texture procedurally
+    // Create dimpled golf ball material
     const material = new THREE.MeshStandardMaterial({
       color: 0xffffff,
-      roughness: 0.3,
+      roughness: 0.4,
       metalness: 0.1
     });
 
@@ -52,184 +61,315 @@ export class BallController {
     this.engine.scene.add(this.ball);
 
     // Create shadow blob
-    const shadowGeom = new THREE.CircleGeometry(0.08, 16);
+    const shadowGeom = new THREE.CircleGeometry(0.06, 16);
     const shadowMat = new THREE.MeshBasicMaterial({
       color: 0x000000,
       transparent: true,
-      opacity: 0.3
+      opacity: 0.4
     });
     this.shadow = new THREE.Mesh(shadowGeom, shadowMat);
     this.shadow.rotation.x = -Math.PI / 2;
-    this.shadow.position.y = 0.001;
+    this.shadow.position.y = 0.002;
     this.engine.scene.add(this.shadow);
 
-    // Create aim line
-    this.createAimLine();
+    // Create aim arrow (not just a line)
+    this.createAimArrow();
+
+    // Create trail effect
+    this.createTrailEffect();
   }
 
-  createAimLine() {
-    // Main aim line
-    const lineGeom = new THREE.BufferGeometry();
-    const lineMat = new THREE.LineBasicMaterial({
-      color: 0xffffff,
-      transparent: true,
-      opacity: 0.8
+  createPutter() {
+    // Create a visible 3D putter
+    this.putterGroup = new THREE.Group();
+
+    // Putter shaft
+    const shaftGeom = new THREE.CylinderGeometry(0.008, 0.008, 0.8, 8);
+    const shaftMat = new THREE.MeshStandardMaterial({
+      color: 0x333333,
+      metalness: 0.8,
+      roughness: 0.2
     });
+    const shaft = new THREE.Mesh(shaftGeom, shaftMat);
+    shaft.position.y = 0.4;
+    this.putterGroup.add(shaft);
 
-    // Create points for dotted line effect
-    const points = [];
-    for (let i = 0; i < 50; i++) {
-      points.push(new THREE.Vector3(0, 0.02, i * 0.1));
-    }
-    lineGeom.setFromPoints(points);
+    // Putter grip
+    const gripGeom = new THREE.CylinderGeometry(0.012, 0.01, 0.15, 8);
+    const gripMat = new THREE.MeshStandardMaterial({
+      color: 0x222222,
+      roughness: 0.9
+    });
+    const grip = new THREE.Mesh(gripGeom, gripMat);
+    grip.position.y = 0.75;
+    this.putterGroup.add(grip);
 
-    this.aimLine = new THREE.Line(lineGeom, lineMat);
-    this.aimLine.visible = false;
-    this.engine.scene.add(this.aimLine);
+    // Putter head
+    const headGroup = new THREE.Group();
 
-    // Power indicator dots
-    this.powerDots = [];
-    const dotGeom = new THREE.SphereGeometry(0.02, 8, 8);
+    // Main head body
+    const headGeom = new THREE.BoxGeometry(0.12, 0.03, 0.04);
+    const headMat = new THREE.MeshStandardMaterial({
+      color: 0xc0c0c0,
+      metalness: 0.9,
+      roughness: 0.1
+    });
+    const head = new THREE.Mesh(headGeom, headMat);
+    headGroup.add(head);
 
-    for (let i = 0; i < 10; i++) {
-      const dotMat = new THREE.MeshBasicMaterial({
-        color: new THREE.Color().setHSL(0.3 - i * 0.03, 1, 0.5)
+    // Face insert (hitting surface)
+    const faceGeom = new THREE.BoxGeometry(0.11, 0.025, 0.005);
+    const faceMat = new THREE.MeshStandardMaterial({
+      color: 0x111111,
+      roughness: 0.8
+    });
+    const face = new THREE.Mesh(faceGeom, faceMat);
+    face.position.z = 0.022;
+    headGroup.add(face);
+
+    headGroup.position.set(0.05, 0, 0);
+    headGroup.rotation.y = Math.PI / 2;
+    this.putterGroup.add(headGroup);
+
+    // Position putter relative to ball
+    this.putterGroup.visible = false;
+    this.engine.scene.add(this.putterGroup);
+  }
+
+  createAimArrow() {
+    // Create a proper arrow indicator showing where ball will go
+    this.aimGroup = new THREE.Group();
+
+    // Arrow shaft (dotted line effect using multiple segments)
+    const arrowLength = 3;
+    const segmentCount = 20;
+
+    for (let i = 0; i < segmentCount; i++) {
+      const segGeom = new THREE.CylinderGeometry(0.008, 0.008, 0.1, 6);
+      const intensity = 1 - (i / segmentCount) * 0.7;
+      const segMat = new THREE.MeshBasicMaterial({
+        color: new THREE.Color(intensity, intensity * 0.3, 0.1),
+        transparent: true,
+        opacity: 0.9 - (i / segmentCount) * 0.5
       });
-      const dot = new THREE.Mesh(dotGeom, dotMat);
-      dot.visible = false;
-      this.powerDots.push(dot);
-      this.engine.scene.add(dot);
+      const segment = new THREE.Mesh(segGeom, segMat);
+      segment.rotation.x = Math.PI / 2;
+      segment.position.z = i * 0.15;
+      this.aimGroup.add(segment);
+    }
+
+    // Arrow head
+    const arrowHeadGeom = new THREE.ConeGeometry(0.04, 0.12, 8);
+    const arrowHeadMat = new THREE.MeshBasicMaterial({
+      color: 0xff4444,
+      transparent: true,
+      opacity: 0.9
+    });
+    this.arrowHead = new THREE.Mesh(arrowHeadGeom, arrowHeadMat);
+    this.arrowHead.rotation.x = Math.PI / 2;
+    this.arrowHead.position.z = arrowLength;
+    this.aimGroup.add(this.arrowHead);
+
+    // Power ring indicator around ball
+    const ringGeom = new THREE.RingGeometry(0.06, 0.08, 32);
+    const ringMat = new THREE.MeshBasicMaterial({
+      color: 0x00ff00,
+      transparent: true,
+      opacity: 0.8,
+      side: THREE.DoubleSide
+    });
+    this.powerRing = new THREE.Mesh(ringGeom, ringMat);
+    this.powerRing.rotation.x = -Math.PI / 2;
+    this.powerRing.position.y = 0.01;
+    this.aimGroup.add(this.powerRing);
+
+    this.aimGroup.visible = false;
+    this.engine.scene.add(this.aimGroup);
+  }
+
+  createTrailEffect() {
+    // Create trail spheres for ball movement visualization
+    for (let i = 0; i < this.maxTrailLength; i++) {
+      const size = 0.02 * (1 - i / this.maxTrailLength);
+      const geom = new THREE.SphereGeometry(size, 8, 8);
+      const mat = new THREE.MeshBasicMaterial({
+        color: 0xffffff,
+        transparent: true,
+        opacity: 0.5 * (1 - i / this.maxTrailLength)
+      });
+      const mesh = new THREE.Mesh(geom, mat);
+      mesh.visible = false;
+      this.trailMeshes.push(mesh);
+      this.engine.scene.add(mesh);
     }
   }
 
   resetBall(position) {
-    this.ballState.position.set(position.x, 0.05, position.z);
+    this.ballState.position.set(position.x, 0.04, position.z);
     this.ballState.velocity.set(0, 0, 0);
     this.ballState.isMoving = false;
     this.ballState.onGround = true;
 
     this.ball.position.copy(this.ballState.position);
-    this.shadow.position.set(position.x, 0.001, position.z);
+    this.shadow.position.set(position.x, 0.002, position.z);
 
     this.trail = [];
+    this.trailMeshes.forEach(m => m.visible = false);
     this.shotPower = 0;
     this.isAiming = false;
+    this.putterGroup.visible = false;
+    this.aimGroup.visible = false;
   }
 
   startAiming() {
     if (this.ballState.isMoving) return;
 
     this.isAiming = true;
-    this.aimLine.visible = true;
-    this.updateAimLine();
+    this.aimGroup.visible = true;
+    this.putterGroup.visible = true;
+
+    // Position aim group at ball
+    this.aimGroup.position.copy(this.ballState.position);
+    this.aimGroup.position.y = 0.01;
+
+    this.updateAimVisuals();
   }
 
   stopAiming() {
     this.isAiming = false;
-    this.aimLine.visible = false;
-    this.powerDots.forEach(dot => dot.visible = false);
-  }
-
-  setAimDirection(direction) {
-    this.aimDirection.copy(direction).normalize();
-    this.aimDirection.y = 0;
-
-    if (this.isAiming) {
-      this.updateAimLine();
+    this.aimGroup.visible = false;
+    if (!this.isSwinging) {
+      this.putterGroup.visible = false;
     }
   }
 
-  updateAimLine() {
-    // Position aim line at ball
-    this.aimLine.position.copy(this.ballState.position);
+  setAimDirection(direction) {
+    // Direction should be where the ball GOES (forward from camera perspective)
+    this.aimDirection.copy(direction).normalize();
+    this.aimDirection.y = 0;
 
-    // Rotate to face aim direction
-    const angle = Math.atan2(this.aimDirection.x, this.aimDirection.z);
-    this.aimLine.rotation.y = angle;
+    // Calculate angle for rotation
+    this.aimAngle = Math.atan2(this.aimDirection.x, this.aimDirection.z);
 
-    // Update power dots
-    this.updatePowerDots();
-
-    // Get predicted path
-    this.updatePredictedPath();
+    if (this.isAiming) {
+      this.updateAimVisuals();
+    }
   }
 
-  updatePowerDots() {
-    const numActiveDots = Math.ceil((this.shotPower / this.maxPower) * this.powerDots.length);
+  updateAimVisuals() {
+    // Update aim arrow position and rotation
+    this.aimGroup.position.copy(this.ballState.position);
+    this.aimGroup.position.y = 0.01;
+    this.aimGroup.rotation.y = this.aimAngle;
 
-    this.powerDots.forEach((dot, i) => {
-      if (i < numActiveDots) {
-        dot.visible = true;
-        const distance = (i + 1) * (this.shotPower / this.maxPower) * 3;
-        dot.position.set(
-          this.ballState.position.x + this.aimDirection.x * distance,
-          0.03,
-          this.ballState.position.z + this.aimDirection.z * distance
-        );
-      } else {
-        dot.visible = false;
-      }
-    });
+    // Scale arrow based on power
+    const powerRatio = this.shotPower / this.maxPower;
+    const arrowScale = 0.5 + powerRatio * 2.5;
+    this.aimGroup.scale.z = arrowScale;
+
+    // Update arrow head position
+    this.arrowHead.position.z = 2.5 * arrowScale;
+
+    // Update power ring color (green -> yellow -> red)
+    const hue = (1 - powerRatio) * 0.33; // 0.33 (green) to 0 (red)
+    this.powerRing.material.color.setHSL(hue, 1, 0.5);
+    this.powerRing.scale.setScalar(1 + powerRatio * 0.5);
+
+    // Update putter position - behind the ball, opposite to aim direction
+    this.updatePutterPosition();
   }
 
-  updatePredictedPath() {
-    // Use physics raycast to show predicted ball path
-    const points = this.physics.raycast(
-      this.ballState.position.clone(),
-      this.aimDirection.clone(),
-      this.shotPower * 2
-    );
+  updatePutterPosition() {
+    const powerRatio = this.shotPower / this.maxPower;
+    const pullbackDistance = 0.15 + powerRatio * 0.4; // Pull back based on power
 
-    // Update aim line geometry
-    const positions = [];
-    points.forEach(point => {
-      positions.push(point.x - this.ballState.position.x);
-      positions.push(0.02);
-      positions.push(point.z - this.ballState.position.z);
-    });
+    // Position putter behind ball (opposite of aim direction)
+    this.putterGroup.position.copy(this.ballState.position);
+    this.putterGroup.position.x -= this.aimDirection.x * pullbackDistance;
+    this.putterGroup.position.z -= this.aimDirection.z * pullbackDistance;
+    this.putterGroup.position.y = 0;
 
-    this.aimLine.geometry.setAttribute(
-      'position',
-      new THREE.Float32BufferAttribute(positions, 3)
-    );
-    this.aimLine.geometry.attributes.position.needsUpdate = true;
+    // Rotate putter to face ball
+    this.putterGroup.rotation.y = this.aimAngle + Math.PI;
+
+    // Tilt putter based on power (backswing)
+    const backswingAngle = powerRatio * 0.5; // Max ~30 degrees backswing
+    this.putterGroup.rotation.x = -backswingAngle;
   }
 
   setPower(power) {
     this.shotPower = Math.max(this.minPower, Math.min(this.maxPower, power));
 
     if (this.isAiming) {
-      this.updateAimLine();
+      this.updateAimVisuals();
     }
   }
 
   shoot() {
     if (this.ballState.isMoving || !this.isAiming) return false;
 
-    // Calculate shot force
-    let power = this.shotPower;
+    // Animate putter swing
+    this.animatePutterSwing(() => {
+      // Calculate shot force - direction is where ball GOES
+      let power = this.shotPower;
 
-    // Apply power-up modifiers
-    this.activePowerUps.forEach(powerUp => {
-      if (powerUp.type === 'powerShot') {
-        power *= powerUp.multiplier;
+      // Apply power-up modifiers
+      this.activePowerUps.forEach(powerUp => {
+        if (powerUp.type === 'powerShot') {
+          power *= powerUp.multiplier;
+        }
+      });
+
+      const force = this.aimDirection.clone().multiplyScalar(power);
+
+      // Apply force to ball
+      this.physics.applyForce(this.ballState, force);
+
+      // Camera shake on powerful shots
+      if (power > this.maxPower * 0.6) {
+        this.engine.cameraController.shake(0.15 + power / this.maxPower * 0.2, 0.2);
       }
     });
-
-    const force = this.aimDirection.clone().multiplyScalar(power);
-
-    // Apply force to ball
-    this.physics.applyForce(this.ballState, force);
 
     // Stop aiming
     this.stopAiming();
 
-    // Camera shake on powerful shots
-    if (power > this.maxPower * 0.7) {
-      this.engine.cameraController.shake(0.2, 0.2);
-    }
-
     return true;
+  }
+
+  animatePutterSwing(onHit) {
+    this.isSwinging = true;
+    this.putterGroup.visible = true;
+
+    const startRotation = this.putterGroup.rotation.x;
+    const hitRotation = 0.3; // Forward swing
+    const duration = 150; // ms
+    const startTime = performance.now();
+
+    const animate = () => {
+      const elapsed = performance.now() - startTime;
+      const progress = Math.min(elapsed / duration, 1);
+
+      // Ease out for natural swing feel
+      const eased = 1 - Math.pow(1 - progress, 2);
+
+      this.putterGroup.rotation.x = THREE.MathUtils.lerp(startRotation, hitRotation, eased);
+
+      if (progress < 1) {
+        requestAnimationFrame(animate);
+      } else {
+        // Hit the ball
+        onHit();
+
+        // Follow through animation
+        setTimeout(() => {
+          this.putterGroup.visible = false;
+          this.isSwinging = false;
+        }, 200);
+      }
+    };
+
+    animate();
   }
 
   update(deltaTime) {
@@ -246,16 +386,18 @@ export class BallController {
 
       // Adjust shadow opacity based on height
       const height = this.ballState.position.y;
-      this.shadow.material.opacity = Math.max(0.1, 0.3 - height * 0.1);
+      this.shadow.material.opacity = Math.max(0.1, 0.4 - height * 0.15);
 
       // Roll ball based on velocity
       if (this.ballState.onGround) {
         const speed = this.ballState.velocity.length();
-        const rollAxis = new THREE.Vector3()
-          .crossVectors(new THREE.Vector3(0, 1, 0), this.ballState.velocity)
-          .normalize();
+        if (speed > 0.01) {
+          const rollAxis = new THREE.Vector3()
+            .crossVectors(new THREE.Vector3(0, 1, 0), this.ballState.velocity)
+            .normalize();
 
-        this.ball.rotateOnWorldAxis(rollAxis, speed * deltaTime * 10);
+          this.ball.rotateOnWorldAxis(rollAxis, speed * deltaTime * 20);
+        }
       }
 
       // Update trail
@@ -281,11 +423,25 @@ export class BallController {
     while (this.trail.length > this.maxTrailLength) {
       this.trail.shift();
     }
+
+    // Update trail meshes
+    this.trailMeshes.forEach((mesh, i) => {
+      if (i < this.trail.length) {
+        mesh.position.copy(this.trail[this.trail.length - 1 - i]);
+        mesh.visible = true;
+      } else {
+        mesh.visible = false;
+      }
+    });
   }
 
   onBallStop() {
     this.ballState.isMoving = false;
     this.clearActivePowerUps();
+
+    // Hide trail
+    this.trailMeshes.forEach(m => m.visible = false);
+    this.trail = [];
 
     if (this.onBallStopped) {
       this.onBallStopped();
@@ -321,8 +477,8 @@ export class BallController {
       this.ball.position.y = THREE.MathUtils.lerp(startY, -0.1, eased);
 
       // Spin as it falls
-      this.ball.rotation.x += 0.2;
-      this.ball.rotation.z += 0.1;
+      this.ball.rotation.x += 0.3;
+      this.ball.rotation.z += 0.15;
 
       if (progress < 1) {
         requestAnimationFrame(animate);
@@ -346,7 +502,6 @@ export class BallController {
         break;
 
       case 'guideLine':
-        // Enhanced prediction line - handled in aim visualization
         this.activePowerUps.push({
           type: 'guideLine',
           duration: 1
@@ -354,7 +509,6 @@ export class BallController {
         break;
 
       case 'slowMotion':
-        // Slows down physics for precision
         this.activePowerUps.push({
           type: 'slowMotion',
           multiplier: 0.5,
@@ -363,7 +517,6 @@ export class BallController {
         break;
 
       case 'magnet':
-        // Ball attracted to hole when close
         this.activePowerUps.push({
           type: 'magnet',
           range: 1,
@@ -372,7 +525,6 @@ export class BallController {
         break;
 
       case 'ghostBall':
-        // Ball passes through obstacles once
         this.activePowerUps.push({
           type: 'ghostBall',
           uses: 1
@@ -394,12 +546,10 @@ export class BallController {
     return this.activePowerUps.some(p => p.type === type);
   }
 
-  // Set ball color for multiplayer
   setColor(color) {
     this.ball.material.color.setHex(color);
   }
 
-  // Get ball state for networking
   getState() {
     return {
       position: this.ballState.position.toArray(),
@@ -408,7 +558,6 @@ export class BallController {
     };
   }
 
-  // Set ball state from network
   setState(state) {
     this.ballState.position.fromArray(state.position);
     this.ballState.velocity.fromArray(state.velocity);

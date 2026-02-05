@@ -18,6 +18,7 @@ export class InputHandler {
     // Aim state
     this.isAimDragging = false;
     this.aimStartPosition = { x: 0, y: 0 };
+    this.currentAimPosition = { x: 0, y: 0 };
 
     // Power charging state
     this.isChargingPower = false;
@@ -80,7 +81,7 @@ export class InputHandler {
     const { clientX, clientY, button } = event;
 
     if (button === 0) {
-      // Left click - start aiming or dragging
+      // Left click - start aiming
       this.handleAimStart(clientX, clientY);
     } else if (button === 2) {
       // Right click - camera rotation
@@ -117,7 +118,7 @@ export class InputHandler {
     const touches = event.touches;
 
     if (touches.length === 1) {
-      // Single touch - aim or drag
+      // Single touch - aim
       const touch = touches[0];
       this.handleAimStart(touch.clientX, touch.clientY);
     } else if (touches.length === 2) {
@@ -156,7 +157,7 @@ export class InputHandler {
     }
   }
 
-  // Aim handling
+  // Aim handling - FIXED to be intuitive
   handleAimStart(x, y) {
     const ballController = this.engine.ballController;
 
@@ -164,16 +165,12 @@ export class InputHandler {
 
     this.isAimDragging = true;
     this.aimStartPosition = { x, y };
-
-    // Check if we're tapping on the ball area
-    const rect = this.canvas.getBoundingClientRect();
-    const normalizedX = ((x - rect.left) / rect.width) * 2 - 1;
-    const normalizedY = -((y - rect.top) / rect.height) * 2 + 1;
+    this.currentAimPosition = { x, y };
 
     // Start aiming mode
     ballController.startAiming();
 
-    // Set initial direction based on camera
+    // Set initial direction toward hole (camera direction)
     const initialDirection = this.engine.cameraController.getAimDirection();
     ballController.setAimDirection(initialDirection);
   }
@@ -183,47 +180,48 @@ export class InputHandler {
 
     if (!this.isAimDragging) return;
 
+    this.currentAimPosition = { x, y };
+
+    // Calculate drag from start
     const deltaX = x - this.aimStartPosition.x;
     const deltaY = y - this.aimStartPosition.y;
-
-    // Calculate aim direction based on drag
-    const sensitivity = 0.01;
-    const camera = this.engine.cameraController;
-
-    // Get camera forward and right vectors
-    const forward = new THREE.Vector3(0, 0, -1);
-    const right = new THREE.Vector3(1, 0, 0);
-
-    forward.applyQuaternion(camera.camera.quaternion);
-    right.applyQuaternion(camera.camera.quaternion);
-
-    // Project to ground plane
-    forward.y = 0;
-    right.y = 0;
-    forward.normalize();
-    right.normalize();
-
-    // Calculate new aim direction
-    const aimDirection = new THREE.Vector3()
-      .addScaledVector(forward, -deltaY * sensitivity)
-      .addScaledVector(right, -deltaX * sensitivity);
-
-    // If drag is long enough, use the pull-back direction
     const dragDistance = Math.sqrt(deltaX * deltaX + deltaY * deltaY);
 
-    if (dragDistance > 10) {
-      // Invert for pull-back aiming (like Angry Birds)
-      aimDirection.negate();
+    if (dragDistance > 5) {
+      // Get camera orientation to convert screen drag to world direction
+      const camera = this.engine.cameraController;
+
+      // Camera's forward and right vectors projected to ground
+      const cameraForward = new THREE.Vector3(0, 0, -1);
+      const cameraRight = new THREE.Vector3(1, 0, 0);
+
+      cameraForward.applyQuaternion(camera.camera.quaternion);
+      cameraRight.applyQuaternion(camera.camera.quaternion);
+
+      // Project to ground plane (y = 0)
+      cameraForward.y = 0;
+      cameraRight.y = 0;
+      cameraForward.normalize();
+      cameraRight.normalize();
+
+      // CORRECTED: Screen drag direction maps directly to world aim direction
+      // Dragging UP (negative deltaY) = forward
+      // Dragging RIGHT (positive deltaX) = right
+      const aimDirection = new THREE.Vector3();
+      aimDirection.addScaledVector(cameraForward, -deltaY);  // Up on screen = forward in world
+      aimDirection.addScaledVector(cameraRight, deltaX);     // Right on screen = right in world
       aimDirection.normalize();
 
       ballController.setAimDirection(aimDirection);
 
-      // Set power based on drag distance
-      const power = Math.min(dragDistance * 0.05, ballController.maxPower);
+      // Power based on drag distance - scale for new maxPower of 80
+      const maxDragDistance = 300; // pixels for max power
+      const powerRatio = Math.min(dragDistance / maxDragDistance, 1);
+      const power = ballController.minPower + powerRatio * (ballController.maxPower - ballController.minPower);
       ballController.setPower(power);
 
       if (this.onPowerChange) {
-        this.onPowerChange(power / ballController.maxPower);
+        this.onPowerChange(powerRatio);
       }
 
       if (this.onAimChange) {
@@ -307,11 +305,11 @@ export class InputHandler {
 
   // Button handlers (called from UI)
   handleRotateLeft() {
-    this.engine.cameraController.rotateLeft(0.3);
+    this.engine.cameraController.rotateLeft(0.4);
   }
 
   handleRotateRight() {
-    this.engine.cameraController.rotateRight(0.3);
+    this.engine.cameraController.rotateRight(0.4);
   }
 
   handleTopView() {
@@ -326,7 +324,7 @@ export class InputHandler {
     );
   }
 
-  // Power button control
+  // Power button control (for shoot button)
   startPowerCharge() {
     if (this.engine.ballController.ballState.isMoving) return;
 
@@ -346,15 +344,17 @@ export class InputHandler {
     if (!this.isChargingPower) return;
 
     const elapsed = (performance.now() - this.powerChargeStart) / 1000;
-    const cycleTime = 1.5; // Time for full cycle
+    const cycleTime = 2.0; // Time for full power oscillation cycle
     const progress = (elapsed % cycleTime) / cycleTime;
 
-    // Oscillate power
-    const power = Math.sin(progress * Math.PI) * this.engine.ballController.maxPower;
+    // Oscillate power smoothly
+    const powerRatio = Math.sin(progress * Math.PI);
+    const power = this.engine.ballController.minPower +
+                  powerRatio * (this.engine.ballController.maxPower - this.engine.ballController.minPower);
     this.engine.ballController.setPower(power);
 
     if (this.onPowerChange) {
-      this.onPowerChange(power / this.engine.ballController.maxPower);
+      this.onPowerChange(powerRatio);
     }
   }
 
